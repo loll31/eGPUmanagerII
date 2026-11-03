@@ -55,6 +55,17 @@ namespace eGPUManager
             return null;
         }
 
+        /// <summary>
+        /// True when the device is currently present (connected). A disconnected device keeps a
+        /// "phantom" devnode that CM_LOCATE_DEVNODE_NORMAL does not return.
+        /// </summary>
+        public static bool IsPresent(string instanceId)
+        {
+            if (string.IsNullOrWhiteSpace(instanceId))
+                return false;
+            return CM_Locate_DevNode(out _, instanceId, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
+        }
+
         public static List<Candidate> EnumerateCandidates()
         {
             var result = new List<Candidate>();
@@ -218,6 +229,11 @@ namespace eGPUManager
 
         [DllImport("setupapi.dll", SetLastError = true)]
         private static extern bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
+
+        private const uint CM_LOCATE_DEVNODE_NORMAL = 0x00000000;
+
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Locate_DevNodeW")]
+        private static extern int CM_Locate_DevNode(out uint pdnDevInst, string pDeviceID, uint ulFlags);
 
         [DllImport("cfgmgr32.dll")]
         private static extern int CM_Get_Parent(out uint pdnDevInst, uint dnDevInst, uint ulFlags);

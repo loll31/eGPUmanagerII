@@ -182,6 +182,12 @@ namespace eGPUManager
         {
             try
             {
+                if (!enable && !EgpuDetector.IsPresent(instanceId))
+                {
+                    Log($"Device {instanceId} is not connected. Disable skipped.");
+                    return false;
+                }
+
                 Guid guid = Guid.Empty;
                 IntPtr hDevInfo = SetupDiGetClassDevs(ref guid, instanceId, IntPtr.Zero, DIGCF_ALLCLASSES | DIGCF_DEVICEINTERFACE);
                 if (hDevInfo == (IntPtr)INVALID_HANDLE_VALUE)

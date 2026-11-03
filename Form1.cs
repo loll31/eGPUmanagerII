@@ -1252,6 +1252,14 @@ namespace eGPUManager
         {
             try
             {
+                // Never disable a disconnected device: the disable would be persisted on its
+                // phantom devnode and the eGPU would come back disabled when plugged in again.
+                if (!enable && !EgpuDetector.IsPresent(instanceId))
+                {
+                    Log($"Device {instanceId} is not connected. Disable skipped.");
+                    return false;
+                }
+
                 Log($"Attempting to {(enable ? "enable" : "disable")} device: {instanceId}");
                 Guid guid = Guid.Empty; // An empty Guid searches all devices
                 IntPtr hDevInfo = SetupDiGetClassDevs(ref guid, instanceId, IntPtr.Zero, DIGCF_ALLCLASSES | DIGCF_DEVICEINTERFACE);
