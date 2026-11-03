@@ -565,7 +565,11 @@ namespace eGPUManager
                 if (!string.IsNullOrEmpty(newId) && !string.Equals(newId, currentId, StringComparison.OrdinalIgnoreCase))
                     Log($"WARN: detected eGPU '{newId}' differs from configured '{currentId}'. Disable management to change the InstanceId.");
 
-                if (!string.IsNullOrEmpty(currentId) && IsRunningAsAdministrator())
+                if (!EgpuDetector.IsPresent(currentId))
+                {
+                    Log($"Configured device {currentId} is not connected. Nothing to enable.");
+                }
+                else if (IsRunningAsAdministrator())
                 {
                     Log("Management enabled — enabling configured device...");
                     SetDeviceState(currentId, true);
