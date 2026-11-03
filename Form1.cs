@@ -39,6 +39,13 @@ namespace eGPUManager
         private System.Windows.Forms.Timer? autoscanTimer = null;
         private bool isAutoscanMode = false;
 
+        // Re-enables the eGPU when it is plugged back in while still disabled (e.g. it was
+        // unplugged during a disable, which Windows persists on the device).
+        private System.Windows.Forms.Timer? reconnectTimer = null;
+        private volatile bool sessionInactive = false; // locked or suspended
+        private int reenableInProgress = 0;
+        private DateTime lastReenableAttempt = DateTime.MinValue;
+
         private string? commandLinePciId = null;
         private bool? commandLineEnableMode = null;
 
@@ -208,6 +215,35 @@ namespace eGPUManager
             {
                 Log("NOTE: Application is not running with administrative privileges. Device enable/disable requires elevation.");
             }
+
+            reconnectTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            reconnectTimer.Tick += (s, e) => CheckReconnectedDisabledDevice();
+            reconnectTimer.Start();
+        }
+
+        private void CheckReconnectedDisabledDevice()
+        {
+            if (!chkEnableManagement.Checked || sessionInactive)
+                return;
+
+            string id = txtInstanceId.Text.Trim();
+            if (!EgpuDetector.IsPresentAndDisabled(id))
+                return;
+
+            // At most one attempt per minute, so a failing enable does not flood the log.
+            if (DateTime.UtcNow - lastReenableAttempt < TimeSpan.FromMinutes(1))
+                return;
+
+            if (Interlocked.Exchange(ref reenableInProgress, 1) == 1)
+                return;
+
+            lastReenableAttempt = DateTime.UtcNow;
+            Log($"eGPU {id} is connected but disabled. Re-enabling...");
+            Task.Run(() =>
+            {
+                try { SetDeviceState(id, true); }
+                finally { Interlocked.Exchange(ref reenableInProgress, 0); }
+            });
         }
 
         private async void RediscoverDeviceMenuItem_Click(object? sender, EventArgs e)
@@ -417,10 +453,12 @@ namespace eGPUManager
             switch (e.Reason)
             {
                 case SessionSwitchReason.SessionLock:
+                    sessionInactive = true;
                     Log("EVENT: Session locked. Disabling eGPU...");
                     SetDeviceState(txtInstanceId.Text, false); // Disable
                     break;
                 case SessionSwitchReason.SessionUnlock:
+                    sessionInactive = false;
                     Log("EVENT: Session unlocked. Enabling eGPU...");
                     // Add a delay to give the system time to stabilize
                     Thread.Sleep(3000);
@@ -438,10 +476,12 @@ namespace eGPUManager
             switch (e.Mode)
             {
                 case PowerModes.Suspend:
+                    sessionInactive = true;
                     Log("EVENT: System is suspending. Disabling eGPU...");
                     SetDeviceState(txtInstanceId.Text, false); // Disable
                     break;
                 case PowerModes.Resume:
+                    sessionInactive = false;
                     Log("EVENT: System is resuming. Enabling eGPU...");
                     // Add a longer delay after resuming from sleep
                     Thread.Sleep(5000);
@@ -643,6 +683,9 @@ namespace eGPUManager
         {
             // Stop autoscan timer if running
             StopAutoscan();
+            reconnectTimer?.Stop();
+            reconnectTimer?.Dispose();
+            reconnectTimer = null;
 
             // Persist window size/state
             try

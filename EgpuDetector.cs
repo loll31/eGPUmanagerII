@@ -66,6 +66,21 @@ namespace eGPUManager
             return CM_Locate_DevNode(out _, instanceId, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
         }
 
+        /// <summary>
+        /// True when the device is connected but disabled (problem CM_PROB_DISABLED), e.g. an eGPU
+        /// that was unplugged while being disabled and plugged back in.
+        /// </summary>
+        public static bool IsPresentAndDisabled(string instanceId)
+        {
+            if (string.IsNullOrWhiteSpace(instanceId)
+                || CM_Locate_DevNode(out uint devInst, instanceId, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS)
+                return false;
+
+            return CM_Get_DevNode_Status(out uint status, out uint problem, devInst, 0) == CR_SUCCESS
+                && (status & DN_HAS_PROBLEM) != 0
+                && problem == CM_PROB_DISABLED;
+        }
+
         public static List<Candidate> EnumerateCandidates()
         {
             var result = new List<Candidate>();
@@ -231,6 +246,11 @@ namespace eGPUManager
         private static extern bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
 
         private const uint CM_LOCATE_DEVNODE_NORMAL = 0x00000000;
+        private const uint DN_HAS_PROBLEM = 0x00000400;
+        private const uint CM_PROB_DISABLED = 22;
+
+        [DllImport("cfgmgr32.dll")]
+        private static extern int CM_Get_DevNode_Status(out uint pulStatus, out uint pulProblemNumber, uint dnDevInst, uint ulFlags);
 
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Locate_DevNodeW")]
         private static extern int CM_Locate_DevNode(out uint pdnDevInst, string pDeviceID, uint ulFlags);
