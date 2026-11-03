@@ -83,7 +83,7 @@ namespace eGPUManager
                 }
                 else
                 {
-                    string? detectedId = DetectEgpuDeviceInstanceId();
+                    string? detectedId = EgpuDetector.Detect(Log);
                     if (!string.IsNullOrEmpty(detectedId))
                     {
                         currentInstanceId = detectedId;
@@ -117,10 +117,14 @@ namespace eGPUManager
             if (!isAutoscanMode)
                 return;
 
+            // Never overwrite an InstanceId that is already configured.
+            if (!string.IsNullOrWhiteSpace(currentInstanceId))
+                return;
+
             try
             {
-                string? detectedId = DetectEgpuDeviceInstanceId();
-                if (!string.IsNullOrEmpty(detectedId) && !string.Equals(detectedId, currentInstanceId, StringComparison.OrdinalIgnoreCase))
+                string? detectedId = EgpuDetector.Detect();
+                if (!string.IsNullOrEmpty(detectedId))
                 {
                     currentInstanceId = detectedId;
                     Properties.Settings.Default.DeviceInstanceId = detectedId;
@@ -172,89 +176,6 @@ namespace eGPUManager
                 File.AppendAllText(logFilePath, logEntry);
             }
             catch { }
-        }
-
-        private string? DetectEgpuDeviceInstanceId()
-        {
-            string[] searchPatterns = new[]
-            {
-                "PCI\\VEN_1002&DEV_1479",
-                "PCI\\VEN_1002&DEV_"
-            };
-
-            foreach (string pattern in searchPatterns)
-            {
-                string? deviceId = FindDeviceInstanceIdByHardwarePattern(pattern);
-                if (!string.IsNullOrEmpty(deviceId))
-                {
-                    return deviceId;
-                }
-            }
-
-            return null;
-        }
-
-        private string? FindDeviceInstanceIdByHardwarePattern(string hardwarePattern)
-        {
-            Guid guid = Guid.Empty;
-            IntPtr hDevInfo = SetupDiGetClassDevs(ref guid, null, IntPtr.Zero, DIGCF_ALLCLASSES | DIGCF_PRESENT);
-            if (hDevInfo == (IntPtr)INVALID_HANDLE_VALUE)
-                return null;
-
-            try
-            {
-                SP_DEVINFO_DATA devInfoData = new SP_DEVINFO_DATA();
-                devInfoData.cbSize = (uint)Marshal.SizeOf(devInfoData);
-
-                for (uint i = 0; SetupDiEnumDeviceInfo(hDevInfo, i, ref devInfoData); i++)
-                {
-                    string[]? hardwareIds = GetDeviceHardwareIds(hDevInfo, ref devInfoData);
-                    if (hardwareIds == null)
-                        continue;
-
-                    foreach (string hwid in hardwareIds)
-                    {
-                        if (hwid.IndexOf(hardwarePattern, StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            string? instanceId = GetDeviceInstanceId(hDevInfo, ref devInfoData);
-                            if (!string.IsNullOrEmpty(instanceId))
-                                return instanceId;
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                SetupDiDestroyDeviceInfoList(hDevInfo);
-            }
-
-            return null;
-        }
-
-        private string[]? GetDeviceHardwareIds(IntPtr deviceInfoSet, ref SP_DEVINFO_DATA devInfoData)
-        {
-            uint requiredSize = 0;
-            uint regType;
-            SetupDiGetDeviceRegistryProperty(deviceInfoSet, ref devInfoData, SPDRP_HARDWAREID, out regType, null, 0, out requiredSize);
-            if (requiredSize == 0)
-                return null;
-
-            byte[] buffer = new byte[requiredSize];
-            if (!SetupDiGetDeviceRegistryProperty(deviceInfoSet, ref devInfoData, SPDRP_HARDWAREID, out regType, buffer, requiredSize, out requiredSize))
-                return null;
-
-            string raw = Encoding.Unicode.GetString(buffer, 0, (int)requiredSize);
-            return raw.TrimEnd('\0').Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        }
-
-        private string? GetDeviceInstanceId(IntPtr deviceInfoSet, ref SP_DEVINFO_DATA devInfoData)
-        {
-            const uint bufferSize = 512;
-            StringBuilder instanceId = new StringBuilder((int)bufferSize);
-            if (SetupDiGetDeviceInstanceId(deviceInfoSet, ref devInfoData, instanceId, bufferSize, out _))
-                return instanceId.ToString();
-
-            return null;
         }
 
         private bool SetDeviceState(string instanceId, bool enable)

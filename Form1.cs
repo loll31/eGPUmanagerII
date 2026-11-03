@@ -516,23 +516,34 @@ namespace eGPUManager
         private void RescanDevices_Click(object? sender, EventArgs e)
         {
             Log("Manual rescan started...");
+            string currentId = txtInstanceId.Text.Trim();
             string? newId = DetectEgpuDeviceInstanceId();
+
+            if (chkEnableManagement.Checked)
+            {
+                // While management is active the configured device is kept as-is.
+                if (!string.IsNullOrEmpty(newId) && !string.Equals(newId, currentId, StringComparison.OrdinalIgnoreCase))
+                    Log($"WARN: detected eGPU '{newId}' differs from configured '{currentId}'. Disable management to change the InstanceId.");
+
+                if (!string.IsNullOrEmpty(currentId) && IsRunningAsAdministrator())
+                {
+                    Log("Management enabled — enabling configured device...");
+                    SetDeviceState(currentId, true);
+                }
+                return;
+            }
+
             if (!string.IsNullOrEmpty(newId))
             {
                 txtInstanceId.Text = newId;
                 Properties.Settings.Default.DeviceInstanceId = newId;
                 Properties.Settings.Default.Save();
+                UpdateGpuInfoDisplay(newId);
                 Log($"Detected eGPU InstanceId: {newId}");
-                if (chkEnableManagement.Checked && IsRunningAsAdministrator())
-                {
-                    Log("Management enabled — enabling detected device...");
-                    SetDeviceState(newId, true);
-                }
             }
             else
             {
-                lblGpuInfo.Text = L("Unknown GPU", "GPU inconnu");
-                Log("No eGPU device found during rescan.");
+                Log("No eGPU device found during rescan. Configured InstanceId left unchanged.");
             }
         }
 
@@ -603,10 +614,14 @@ namespace eGPUManager
             if (!isAutoscanMode)
                 return;
 
-            string currentId = txtInstanceId.Text.Trim();
-            string? detectedId = DetectEgpuDeviceInstanceId();
+            // Never overwrite an InstanceId that is already configured (entered by the user,
+            // loaded from settings or detected earlier). Autoscan only fills an empty field.
+            if (!string.IsNullOrWhiteSpace(txtInstanceId.Text) || chkEnableManagement.Checked)
+                return;
 
-            if (!string.IsNullOrEmpty(detectedId) && !string.Equals(currentId, detectedId, StringComparison.OrdinalIgnoreCase))
+            string? detectedId = DetectEgpuDeviceInstanceId(verbose: false);
+
+            if (!string.IsNullOrEmpty(detectedId))
             {
                 Log($"Autoscan detected new/different eGPU: {detectedId}");
                 try
@@ -1106,33 +1121,11 @@ namespace eGPUManager
 
         private static readonly Guid GUID_DEVCLASS_DISPLAY = new("4d36e968-e325-11ce-bfc1-08002be10318");
 
-        private string? DetectEgpuDeviceInstanceId()
+        // Only returns a GPU attached through a hot-plug port (never an iGPU / internal dGPU).
+        // Pass verbose=false for periodic scans to avoid flooding the log.
+        private string? DetectEgpuDeviceInstanceId(bool verbose = true)
         {
-            string[] searchPatterns = new[]
-            {
-                "PCI\\VEN_1002&DEV_1479",
-                "PCI\\VEN_1002&DEV_"
-            };
-
-            foreach (string pattern in searchPatterns)
-            {
-                string? deviceId = FindDeviceInstanceIdByHardwarePattern(GUID_DEVCLASS_DISPLAY, pattern);
-                if (!string.IsNullOrEmpty(deviceId))
-                {
-                    return deviceId;
-                }
-            }
-
-            foreach (string pattern in searchPatterns)
-            {
-                string? deviceId = FindDeviceInstanceIdByHardwarePattern(Guid.Empty, pattern);
-                if (!string.IsNullOrEmpty(deviceId))
-                {
-                    return deviceId;
-                }
-            }
-
-            return null;
+            return EgpuDetector.Detect(verbose ? Log : null);
         }
 
         private string? FindDeviceInstanceIdByHardwarePattern(Guid classGuid, string hardwarePattern)
@@ -1211,33 +1204,14 @@ namespace eGPUManager
                     return;
                 }
 
-                string? detected = DetectEgpuDeviceInstanceId();
-                if (!string.IsNullOrEmpty(detected))
-                {
-                    // Update UI and settings on the UI thread
-                    try
-                    {
-                        Invoke(new Action(() =>
-                        {
-                            txtInstanceId.Text = detected;
-                            Properties.Settings.Default.DeviceInstanceId = detected;
-                            Properties.Settings.Default.Save();
-                            UpdateGpuInfoDisplay(detected);
-                        }));
-                    }
-                    catch { }
-
-                    Log($"Detected eGPU InstanceId on attempt #{attempt + 1}: {detected}. Enabling...");
-                    SetDeviceState(detected, true);
-                    return;
-                }
-
+                // Do not fall back to auto-detection here: enabling (and saving) a different
+                // device than the one the user configured could target the wrong hardware.
                 int delayMs = initialBackoffMs * (int)Math.Pow(2, attempt); // exponential backoff: base, base*2, base*4...
                 Log($"Retry #{attempt + 1}: device not found yet. Waiting {delayMs}ms before next attempt...");
                 await Task.Delay(delayMs);
             }
 
-            Log("ERROR: eGPU not found after retries. Will not enable.");
+            Log($"ERROR: configured device '{instanceId}' not found after retries. Will not enable.");
         }
 
         private bool DeviceInstanceExists(string instanceId)

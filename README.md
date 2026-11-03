@@ -43,6 +43,9 @@ The app supports command-line control for installation, service management, and 
 * `--uninstall`, `--remove`, `-u` - Uninstall the Windows service.
 * `--start` - Start the installed Windows service.
 * `--stop` - Stop the installed Windows service.
+* `--detect` - List display adapters (internal/external) and show which eGPU would be selected automatically. Read-only.
+
+> Auto-detection only selects a GPU attached through a hot-plug port (Thunderbolt / USB4). Integrated and internal GPUs are never selected, and an InstanceId that is already configured is never overwritten. For OCuLink docks, enter the InstanceId manually.
 
 > Example: `eGPUManager.exe --admin --install` installs the service with elevation.
 

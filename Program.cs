@@ -79,6 +79,18 @@ namespace eGPUManager
                 }
             }
 
+            if (args.Contains("--detect"))
+            {
+                // Read-only diagnostic: lists display adapters and the eGPU that would be selected.
+                AttachConsole(ATTACH_PARENT_PROCESS);
+                System.Console.WriteLine();
+                foreach (var c in EgpuDetector.EnumerateCandidates())
+                    System.Console.WriteLine($"{(c.IsExternal ? "[external]" : "[internal]")} {c.Description ?? "?"}\n    GPU:    {c.GpuInstanceId}\n    Target: {c.TargetInstanceId ?? "-"}");
+                string? selected = EgpuDetector.Detect(System.Console.WriteLine);
+                System.Console.WriteLine($"Selected: {selected ?? "(none)"}");
+                return;
+            }
+
             if (showHelp)
             {
                 AttachConsole(ATTACH_PARENT_PROCESS);
