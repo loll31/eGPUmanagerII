@@ -349,16 +349,7 @@ namespace eGPUManager
             }
 
             string exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? System.Windows.Forms.Application.ExecutablePath;
-            string innerBinPath = $"\"{exePath}\" --service";
-            string args = $"create eGPUManager binPath= \"{innerBinPath}\" start= auto DisplayName= \"eGPU Manager\"";
-
-            var psi = new System.Diagnostics.ProcessStartInfo("sc", args)
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
+            var psi = ServiceSetup.CreateInstallCommand(exePath);
 
             try
             {

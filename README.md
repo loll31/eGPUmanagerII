@@ -120,6 +120,14 @@ Use the command line with administrator rights:
 
 Or install from the tray menu in the GUI.
 
+The service is registered as `eGPUManager.exe --service --enable`, so it manages the eGPU like the tray app with management enabled:
+
+* disables the eGPU when the session is locked or the system goes to sleep (only if it is connected),
+* re-enables it on unlock / resume, with retries while the device re-enumerates,
+* re-enables it when it is plugged back in while disabled.
+
+The service runs as LocalSystem, so its settings (detected InstanceId, retry options) are separate from the tray app's. Its logs are in `C:\Windows\System32\config\systemprofile\AppData\Local\eGPUManager\logs`. A service installed by an older version (`--service` only) only detects the eGPU: uninstall and reinstall it to enable management.
+
 ### Starting and stopping the service
 
 ```powershell
@@ -138,6 +146,8 @@ Or install from the tray menu in the GUI.
 ```powershell
 .\eGPUManager.exe --admin --uninstall
 ```
+
+Or use **Uninstall service** in the tray menu (shown only when the service is installed; the app must run as administrator).
 
 You can also manage the installed service from the Windows Services panel (`services.msc`).
 

@@ -35,7 +35,7 @@
             chkEnableManagement = new CheckBox();
             rtbLog = new RichTextBox();
             tableLayoutPanelMain = new TableLayoutPanel();
-            pnlTop = new Panel();
+            topLayout = new TableLayoutPanel();
             flowLayoutRight = new FlowLayoutPanel();
             flowLayoutNumeric = new FlowLayoutPanel();
             SuspendLayout();
@@ -81,6 +81,10 @@
             btnRescan = new Button();
             btnRescan.Name = "btnRescan";
             btnRescan.Size = new Size(180, 40);
+            // Grow with the (localized) caption instead of clipping it.
+            btnRescan.AutoSize = true;
+            btnRescan.AutoSizeMode = AutoSizeMode.GrowOnly;
+            btnRescan.Padding = new Padding(8, 0, 8, 0);
             btnRescan.TabIndex = 4;
             btnRescan.Text = "Re-scan devices";
             btnRescan.UseVisualStyleBackColor = true;
@@ -144,12 +148,9 @@
             tableLayoutPanelMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             tableLayoutPanelMain.Dock = DockStyle.Fill;
 
-            // pnlTop (label + textbox)
-            // 
-            pnlTop.Name = "pnlTop";
-            pnlTop.Dock = DockStyle.Fill;
-            // Lay out label and textbox inside pnlTop using a nested TableLayoutPanel
-            var topLayout = new TableLayoutPanel();
+            // topLayout: InstanceId / GPU / Service rows.
+            // It sits directly in the main table and sizes itself to its content: it used to
+            // be docked inside a fixed-height Panel, which clipped the Service row.
             topLayout.Name = "topLayout";
             topLayout.ColumnCount = 2;
             topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -158,33 +159,39 @@
             topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             topLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            topLayout.AutoSize = true;
+            topLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             topLayout.Dock = DockStyle.Fill;
-            topLayout.Padding = new Padding(8);
+            topLayout.Padding = new Padding(8, 8, 0, 0);
+            topLayout.Margin = new Padding(0);
+            // Row captions: left column, vertically centred in their row.
             label1.AutoSize = true;
-            label1.Dock = DockStyle.None;
-            label1.TextAlign = ContentAlignment.MiddleLeft;
-            label1.Margin = new Padding(0, 0, 0, 0);
-            label1.AutoEllipsis = false;
-            txtInstanceId.Dock = DockStyle.Fill;
-            txtInstanceId.Margin = new Padding(0, 0, 0, 0);
-            txtInstanceId.Height = 30;
-            lblGpuInfo.Dock = DockStyle.Fill;
-            lblGpuInfo.Margin = new Padding(0, 2, 0, 0);
+            label1.Anchor = AnchorStyles.Left;
+            label1.Margin = new Padding(0, 4, 12, 4);
+            labelGpuInfo.Anchor = AnchorStyles.Left;
+            labelGpuInfo.Margin = new Padding(0, 4, 12, 4);
+            // Values: right column, using all the remaining width.
+            txtInstanceId.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            txtInstanceId.Margin = new Padding(0, 4, 0, 4);
+            lblGpuInfo.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            lblGpuInfo.AutoEllipsis = true;
+            lblGpuInfo.Margin = new Padding(0, 4, 0, 4);
             // service status row
             labelService = new Label();
             labelService.AutoSize = true;
             labelService.Name = "labelService";
             labelService.TabIndex = 11;
             labelService.Text = "Service:";
+            labelService.Anchor = AnchorStyles.Left;
+            labelService.Margin = new Padding(0, 4, 12, 4);
             lblServiceStatus = new Label();
-            lblServiceStatus.AutoSize = false;
+            lblServiceStatus.AutoSize = true;
             lblServiceStatus.Name = "lblServiceStatus";
             lblServiceStatus.TabIndex = 12;
             lblServiceStatus.Text = "Unknown";
-            lblServiceStatus.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            lblServiceStatus.Dock = DockStyle.Fill;
-            lblServiceStatus.Height = 40;
-            lblServiceStatus.TextAlign = ContentAlignment.TopLeft;
+            lblServiceStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            lblServiceStatus.AutoEllipsis = true;
+            lblServiceStatus.Margin = new Padding(0, 4, 0, 4);
 
             topLayout.Controls.Add(label1, 0, 0);
             topLayout.Controls.Add(txtInstanceId, 1, 0);
@@ -192,7 +199,6 @@
             topLayout.Controls.Add(lblGpuInfo, 1, 1);
             topLayout.Controls.Add(labelService, 0, 2);
             topLayout.Controls.Add(lblServiceStatus, 1, 2);
-            pnlTop.Controls.Add(topLayout);
 
             // flowLayoutRight (for rescan button and numeric controls)
             flowLayoutRight.Name = "flowLayoutRight";
@@ -222,8 +228,7 @@
             flowLayoutNumeric.Controls.Add(nudBackoffSeconds);
 
             // Place controls into tableLayoutPanel
-            tableLayoutPanelMain.Controls.Add(pnlTop, 0, 0);
-            tableLayoutPanelMain.SetColumnSpan(pnlTop, 1);
+            tableLayoutPanelMain.Controls.Add(topLayout, 0, 0);
             tableLayoutPanelMain.Controls.Add(flowLayoutRight, 1, 0);
             tableLayoutPanelMain.Controls.Add(flowLayoutNumeric, 0, 1);
             tableLayoutPanelMain.Controls.Add(new Panel() { Width = 10, Height = 10 }, 1, 1);
@@ -261,7 +266,7 @@
         private Button btnRescan;
         private RichTextBox rtbLog;
         private TableLayoutPanel tableLayoutPanelMain;
-        private Panel pnlTop;
+        private TableLayoutPanel topLayout;
         private FlowLayoutPanel flowLayoutRight;
         private FlowLayoutPanel flowLayoutNumeric;
     }

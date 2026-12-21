@@ -30,10 +30,12 @@ namespace eGPUManager
         private Icon iconActive = null!;
         private Icon iconInactive = null!;
         private readonly string langCode = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        private ToolStripMenuItem serviceMenuItem = null!;
         private ToolStripMenuItem installServiceMenuItem = null!;
         private ToolStripMenuItem serviceStatusMenuItem = null!;
         private ToolStripMenuItem startServiceMenuItem = null!;
         private ToolStripMenuItem stopServiceMenuItem = null!;
+        private ToolStripMenuItem uninstallServiceMenuItem = null!;
         private ToolStripMenuItem runAsAdminMenuItem = null!;
         private string logFilePath = null!;
         private readonly object logFileLock = new object();
@@ -46,6 +48,10 @@ namespace eGPUManager
         private volatile bool sessionInactive = false; // locked or suspended
         private int reenableInProgress = 0;
         private DateTime lastReenableAttempt = DateTime.MinValue;
+
+        // True while the Windows service is running with --enable: it manages the eGPU,
+        // so the app's own management is turned off to avoid acting twice.
+        private bool serviceManagesDevice = false;
 
         private string? commandLinePciId = null;
         private bool? commandLineEnableMode = null;
@@ -90,6 +96,8 @@ namespace eGPUManager
             startServiceMenuItem.Click += StartServiceMenuItem_Click;
             stopServiceMenuItem = new ToolStripMenuItem(L("Stop service", "Arrêter le service", "Dienst stoppen", "Interrompi servizio", "Detener servicio"));
             stopServiceMenuItem.Click += StopServiceMenuItem_Click;
+            uninstallServiceMenuItem = new ToolStripMenuItem(L("Uninstall service", "Supprimer le service", "Dienst deinstallieren", "Disinstalla servizio", "Desinstalar servicio"));
+            uninstallServiceMenuItem.Click += UninstallServiceMenuItem_Click;
             runAsAdminMenuItem = new ToolStripMenuItem(L("Run as administrator", "Exécuter en tant qu'administrateur", "Als Administrator ausführen", "Esegui come amministratore", "Ejecutar como administrador"));
             runAsAdminMenuItem.Click += RunAsAdminMenuItem_Click;
             aboutMenuItem = new ToolStripMenuItem(L("About eGPU Manager", "À propos de eGPU Manager", "Über eGPU Manager", "Informazioni su eGPU Manager", "Acerca de eGPU Manager"));
@@ -99,7 +107,10 @@ namespace eGPUManager
 
             chkEnableManagement.CheckedChanged += chkEnableManagement_CheckedChanged;
 
-            contextMenu.Items.AddRange(new ToolStripItem[] { showMenuItem, enabledMenuItem, rediscoverMenuItem, installServiceMenuItem, serviceStatusMenuItem, startServiceMenuItem, stopServiceMenuItem, runAsAdminMenuItem, new ToolStripSeparator(), aboutMenuItem, exitMenuItem });
+            serviceMenuItem = new ToolStripMenuItem(L("Service management", "Gestion du service", "Dienstverwaltung", "Gestione del servizio", "Gestión del servicio"));
+            serviceMenuItem.DropDownItems.AddRange(new ToolStripItem[] { serviceStatusMenuItem, new ToolStripSeparator(), installServiceMenuItem, startServiceMenuItem, stopServiceMenuItem, uninstallServiceMenuItem });
+
+            contextMenu.Items.AddRange(new ToolStripItem[] { showMenuItem, enabledMenuItem, rediscoverMenuItem, serviceMenuItem, runAsAdminMenuItem, new ToolStripSeparator(), aboutMenuItem, exitMenuItem });
 
             // Apply localized UI strings
             ApplyLocalization();
@@ -220,8 +231,14 @@ namespace eGPUManager
             }
 
             reconnectTimer = new System.Windows.Forms.Timer { Interval = 5000 };
-            reconnectTimer.Tick += (s, e) => CheckReconnectedDisabledDevice();
+            reconnectTimer.Tick += (s, e) =>
+            {
+                UpdateServiceManagedState();
+                CheckReconnectedDisabledDevice();
+            };
             reconnectTimer.Start();
+
+            UpdateServiceManagedState();
         }
 
         private void CheckReconnectedDisabledDevice()
@@ -841,14 +858,23 @@ namespace eGPUManager
             string appLabel = L("eGPU Manager", "Gestionnaire eGPU", "eGPU-Manager", "Gestore eGPU", "Gestor de eGPU");
             label1.Text = L("Device InstanceId:", "ID d'instance du périphérique :", "Geräte-InstanceId:", "ID istanza dispositivo:", "ID de instancia del dispositivo:");
             labelGpuInfo.Text = L("GPU:", "GPU :", "GPU:", "GPU:", "GPU:");
+            labelService.Text = L("Service:", "Service :", "Dienst:", "Servizio:", "Servicio:");
+            btnRescan.Text = L("Re-scan devices", "Rechercher", "Geräte neu suchen", "Ricerca dispositivi", "Buscar dispositivos");
+            // The retry/backoff labels are designer locals: find them by name.
+            if (Controls.Find("lblRetryCount", true).FirstOrDefault() is Label lblRetry)
+                lblRetry.Text = L("Retry attempts:", "Tentatives :", "Wiederholungen:", "Tentativi:", "Reintentos:");
+            if (Controls.Find("lblBackoff", true).FirstOrDefault() is Label lblBackoffDelay)
+                lblBackoffDelay.Text = L("Initial backoff (seconds):", "Délai initial (secondes) :", "Anfangsverzögerung (Sekunden):", "Ritardo iniziale (secondi):", "Retardo inicial (segundos):");
             chkEnableManagement.Text = L("Enable Automatic Management", "Activer la gestion automatique", "Automatische Verwaltung aktivieren", "Abilita gestione automatica", "Habilitar gestión automática");
             showMenuItem.Text = L("Show eGPU Manager", "Afficher le gestionnaire eGPU", "eGPU-Manager anzeigen", "Mostra il gestore eGPU", "Mostrar el administrador de eGPU");
             enabledMenuItem.Text = L("Enable Management", "Activer la gestion", "Verwaltung aktivieren", "Abilita gestione", "Habilitar gestión");
             rediscoverMenuItem.Text = L("Rediscover eGPU", "Redécouvrir eGPU", "eGPU neu erkennen", "Riscopri eGPU", "Redescubrir eGPU");
+            serviceMenuItem.Text = L("Service management", "Gestion du service", "Dienstverwaltung", "Gestione del servizio", "Gestión del servicio");
             installServiceMenuItem.Text = L("Install as service", "Installer en tant que service", "Als Dienst installieren", "Installa come servizio", "Instalar como servicio");
             serviceStatusMenuItem.Text = L("Service status", "État du service", "Dienststatus", "Stato del servizio", "Estado del servicio");
             startServiceMenuItem.Text = L("Start service", "Démarrer le service", "Dienst starten", "Avvia servizio", "Iniciar servicio");
             stopServiceMenuItem.Text = L("Stop service", "Arrêter le service", "Dienst stoppen", "Interrompi servizio", "Detener servicio");
+            uninstallServiceMenuItem.Text = L("Uninstall service", "Supprimer le service", "Dienst deinstallieren", "Disinstalla servizio", "Desinstalar servicio");
             exitMenuItem.Text = L("Exit", "Quitter", "Beenden", "Esci", "Salir");
             Text = appLabel;
         }
@@ -965,22 +991,110 @@ namespace eGPUManager
 
             runAsAdminMenuItem.Enabled = !isAdmin;
             rediscoverMenuItem.Enabled = isAdmin;
-            enabledMenuItem.Enabled = isAdmin;
+            enabledMenuItem.Enabled = isAdmin && !serviceManagesDevice;
             installServiceMenuItem.Enabled = isAdmin && !serviceInstalled;
             serviceStatusMenuItem.Enabled = serviceInstalled;
             startServiceMenuItem.Enabled = isAdmin && serviceInstalled && !serviceRunning;
             stopServiceMenuItem.Enabled = isAdmin && serviceInstalled && serviceRunning;
+            // Only offered when the service exists; needs admin rights to act.
+            uninstallServiceMenuItem.Visible = serviceInstalled;
+            uninstallServiceMenuItem.Enabled = isAdmin && serviceInstalled;
             runAsAdminMenuItem.Text = isAdmin
                 ? L("Running as administrator", "Exécuté en tant qu'administrateur", "Wird als Administrator ausgeführt", "In esecuzione come amministratore", "Ejecutándose como administrador")
                 : L("Run as administrator", "Exécuter en tant qu'administrateur", "Als Administrator ausführen", "Esegui come amministratore", "Ejecutar como administrador");
         }
 
-        private const string ServiceName = "eGPUManager";
-        private const string ServiceDisplayName = "eGPU Manager Service";
+        private const string ServiceName = ServiceSetup.ServiceName;
 
         private void ContextMenu_Opening(object? sender, CancelEventArgs e)
         {
+            UpdateServiceManagedState();
             UpdateAdminMenuState();
+        }
+
+        /// <summary>
+        /// The service manages the eGPU when it is running and was registered with --enable
+        /// (services installed by older versions only run "--service" and just detect it).
+        /// </summary>
+        private bool IsServiceManagingDevice(ServiceControllerStatus? status)
+        {
+            if (status != ServiceControllerStatus.Running)
+                return false;
+
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{ServiceName}");
+                string? imagePath = key?.GetValue("ImagePath") as string;
+                return imagePath != null && Regex.IsMatch(imagePath, @"(^|\s)(--enable|-e)(\s|$)", RegexOptions.IgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reflects in the window and tray whether the service is managing the eGPU. While it
+        /// is, the app's own management is switched off and cannot be turned on.
+        /// </summary>
+        private void UpdateServiceManagedState()
+        {
+            ServiceControllerStatus? status = GetServiceStatus();
+            bool managing = IsServiceManagingDevice(status);
+            bool changed = managing != serviceManagesDevice;
+            serviceManagesDevice = managing;
+
+            if (managing && chkEnableManagement.Checked)
+            {
+                Log("The service is managing the eGPU: turning off the app's own management to avoid acting twice.");
+                chkEnableManagement.Checked = false;
+            }
+
+            chkEnableManagement.Enabled = !managing;
+            chkEnableManagement.Text = managing
+                ? L("Automatic management handled by the service", "Gestion automatique assurée par le service", "Automatische Verwaltung durch den Dienst", "Gestione automatica gestita dal servizio", "Gestión automática a cargo del servicio")
+                : L("Enable Automatic Management", "Activer la gestion automatique", "Automatische Verwaltung aktivieren", "Abilita gestione automatica", "Habilitar gestión automática");
+            enabledMenuItem.Text = managing
+                ? L("Management handled by the service", "Gestion assurée par le service", "Verwaltung durch den Dienst", "Gestione a cura del servizio", "Gestión a cargo del servicio")
+                : L("Enable Management", "Activer la gestion", "Verwaltung aktivieren", "Abilita gestione", "Habilitar gestión");
+            // Do not touch enabledMenuItem.Checked here: its CheckedChanged handler copies it
+            // into chkEnableManagement and would turn the app's management back on.
+            enabledMenuItem.Enabled = IsRunningAsAdministrator() && !managing;
+
+            if (!status.HasValue)
+            {
+                lblServiceStatus.Text = L("Not installed", "Non installé", "Nicht installiert", "Non installato", "No instalado");
+            }
+            else
+            {
+                string statusText = status.Value switch
+                {
+                    ServiceControllerStatus.Running => L("Running", "En cours d'exécution", "Läuft", "In esecuzione", "En ejecución"),
+                    ServiceControllerStatus.Stopped => L("Stopped", "Arrêté", "Gestoppt", "Arrestato", "Detenido"),
+                    ServiceControllerStatus.StartPending => L("Starting", "Démarrage en cours", "Wird gestartet", "Avvio in corso", "Iniciando"),
+                    ServiceControllerStatus.StopPending => L("Stopping", "Arrêt en cours", "Wird gestoppt", "Arresto in corso", "Deteniendo"),
+                    _ => status.Value.ToString()
+                };
+                lblServiceStatus.Text = L("Installed", "Installé", "Installiert", "Installato", "Instalado") + " — " + statusText
+                    + (managing ? " — " + L("managing the eGPU", "gère l'eGPU", "verwaltet die eGPU", "gestisce l'eGPU", "gestiona la eGPU") : "");
+            }
+
+            if (notifyIcon != null)
+            {
+                if (managing)
+                {
+                    notifyIcon.Icon = iconActive;
+                    notifyIcon.Text = L("eGPU Manager (Service)", "Gestionnaire eGPU (Service)", "eGPU-Manager (Dienst)", "Gestore eGPU (Servizio)", "Gestor de eGPU (Servicio)");
+                }
+                else if (changed && !chkEnableManagement.Checked)
+                {
+                    notifyIcon.Icon = iconInactive;
+                    notifyIcon.Text = L("eGPU Manager (Inactive)", "Gestionnaire eGPU (Inactif)", "eGPU-Manager (Inaktiv)", "Gestore eGPU (Inattivo)", "Gestor de eGPU (Inactivo)");
+                }
+            }
+
+            if (changed)
+                Log(managing ? "The service is now managing the eGPU." : "The service is no longer managing the eGPU.");
         }
 
         private bool IsServiceInstalled()
@@ -1018,17 +1132,8 @@ namespace eGPUManager
             }
 
             string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? Application.ExecutablePath;
-            string innerBinPath = $"\"{exePath}\" --service";
-            string args = $"create {ServiceName} binPath= \"{innerBinPath}\" start= auto DisplayName= \"{ServiceDisplayName}\"";
-            Log($"Installing service with command: sc {args}");
-
-            var psi = new ProcessStartInfo("sc", args)
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
+            var psi = ServiceSetup.CreateInstallCommand(exePath);
+            Log($"Installing service with command: {ServiceSetup.Describe(psi)}");
 
             try
             {
@@ -1071,6 +1176,107 @@ namespace eGPUManager
             {
                 MessageBox.Show(
                     L("Failed to install the service.", "Échec de l'installation du service.", "Die Installation des Dienstes ist fehlgeschlagen.", "Impossibile installare il servizio.", "No se pudo instalar el servicio.") + $"\n{ex.Message}",
+                    L("Error", "Erreur", "Fehler", "Errore", "Error"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void UninstallServiceMenuItem_Click(object? sender, EventArgs e)
+        {
+            if (!IsServiceInstalled())
+            {
+                MessageBox.Show(
+                    L("The service is not installed.", "Le service n'est pas installé.", "Der Dienst ist nicht installiert.", "Il servizio non è installato.", "El servicio no está instalado."),
+                    L("Service status", "État du service", "Dienststatus", "Stato del servizio", "Estado del servicio"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            if (!IsRunningAsAdministrator())
+            {
+                MessageBox.Show(
+                    L("Uninstalling a Windows service requires administrator privileges.", "La suppression d'un service Windows nécessite des privilèges administrateur.", "Zum Deinstallieren eines Windows-Dienstes sind Administratorrechte erforderlich.", "La disinstallazione di un servizio Windows richiede privilegi di amministratore.", "La desinstalación de un servicio de Windows requiere privilegios de administrador."),
+                    L("Administrator required", "Administrateur requis", "Administrator erforderlich", "Amministratore richiesto", "Se requiere administrador"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            DialogResult confirm = MessageBox.Show(
+                L("Stop and uninstall the eGPU Manager service?", "Arrêter et supprimer le service eGPU Manager ?", "eGPU Manager-Dienst stoppen und deinstallieren?", "Arrestare e disinstallare il servizio eGPU Manager?", "¿Detener y desinstalar el servicio eGPU Manager?"),
+                L("Uninstall service", "Supprimer le service", "Dienst deinstallieren", "Disinstalla servizio", "Desinstalar servicio"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+            if (confirm != DialogResult.Yes)
+                return;
+
+            try
+            {
+                // Stop it first so the SCM removes it right away instead of marking it for deletion.
+                using (var controller = new ServiceController(ServiceName))
+                {
+                    controller.Refresh();
+                    if (controller.Status != ServiceControllerStatus.Stopped)
+                    {
+                        Log("Stopping service before uninstall.");
+                        if (controller.Status != ServiceControllerStatus.StopPending)
+                            controller.Stop();
+                        controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+                    }
+                }
+
+                string args = $"delete {ServiceName}";
+                Log($"Uninstalling service with command: sc {args}");
+                var psi = new ProcessStartInfo("sc", args)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+
+                using var proc = Process.Start(psi);
+                if (proc == null)
+                    throw new InvalidOperationException("Failed to start sc.exe");
+
+                string output = proc.StandardOutput.ReadToEnd();
+                string error = proc.StandardError.ReadToEnd();
+                proc.WaitForExit();
+                Log($"sc exit code: {proc.ExitCode}");
+                Log($"sc output: {output}");
+                if (!string.IsNullOrWhiteSpace(error))
+                    Log($"sc error: {error}");
+
+                if (proc.ExitCode == 0)
+                {
+                    MessageBox.Show(
+                        L("Service uninstalled successfully.", "Service supprimé avec succès.", "Dienst erfolgreich deinstalliert.", "Servizio disinstallato correttamente.", "Servicio desinstalado correctamente."),
+                        L("Success", "Succès", "Erfolg", "Successo", "Éxito"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                else
+                {
+                    string message = L("Failed to uninstall the service.", "Échec de la suppression du service.", "Die Deinstallation des Dienstes ist fehlgeschlagen.", "Impossibile disinstallare il servizio.", "No se pudo desinstalar el servicio.");
+                    if (!string.IsNullOrWhiteSpace(error))
+                        message += $"\n{error}";
+                    if (!string.IsNullOrWhiteSpace(output))
+                        message += $"\n{output}";
+
+                    MessageBox.Show(
+                        message,
+                        L("Error", "Erreur", "Fehler", "Errore", "Error"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    L("Failed to uninstall the service.", "Échec de la suppression du service.", "Die Deinstallation des Dienstes ist fehlgeschlagen.", "Impossibile disinstallare il servizio.", "No se pudo desinstalar el servicio.") + $"\n{ex.Message}",
                     L("Error", "Erreur", "Fehler", "Errore", "Error"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
