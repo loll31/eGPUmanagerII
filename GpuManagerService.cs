@@ -12,7 +12,7 @@ namespace eGPUManager
 
         public GpuManagerService(string? pciId, bool enableMode)
         {
-            ServiceName = "eGPUManagerService";
+            ServiceName = "eGPUManager";
             CanStop = true;
             CanPauseAndContinue = false;
             AutoLog = false;

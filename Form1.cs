@@ -25,6 +25,7 @@ namespace eGPUManager
         private ToolStripMenuItem showMenuItem = null!;
         private ToolStripMenuItem enabledMenuItem = null!;
         private ToolStripMenuItem rediscoverMenuItem = null!;
+        private ToolStripMenuItem aboutMenuItem = null!;
         private ToolStripMenuItem exitMenuItem = null!;
         private Icon iconActive = null!;
         private Icon iconInactive = null!;
@@ -91,12 +92,14 @@ namespace eGPUManager
             stopServiceMenuItem.Click += StopServiceMenuItem_Click;
             runAsAdminMenuItem = new ToolStripMenuItem(L("Run as administrator", "Exécuter en tant qu'administrateur", "Als Administrator ausführen", "Esegui come amministratore", "Ejecutar como administrador"));
             runAsAdminMenuItem.Click += RunAsAdminMenuItem_Click;
+            aboutMenuItem = new ToolStripMenuItem(L("About eGPU Manager", "À propos de eGPU Manager", "Über eGPU Manager", "Informazioni su eGPU Manager", "Acerca de eGPU Manager"));
+            aboutMenuItem.Click += AboutMenuItem_Click;
             exitMenuItem = new ToolStripMenuItem(L("Exit", "Quitter", "Beenden", "Esci", "Salir"));
             exitMenuItem.Click += ExitMenuItem_Click;
 
             chkEnableManagement.CheckedChanged += chkEnableManagement_CheckedChanged;
 
-            contextMenu.Items.AddRange(new ToolStripItem[] { showMenuItem, enabledMenuItem, rediscoverMenuItem, installServiceMenuItem, serviceStatusMenuItem, startServiceMenuItem, stopServiceMenuItem, runAsAdminMenuItem, new ToolStripSeparator(), exitMenuItem });
+            contextMenu.Items.AddRange(new ToolStripItem[] { showMenuItem, enabledMenuItem, rediscoverMenuItem, installServiceMenuItem, serviceStatusMenuItem, startServiceMenuItem, stopServiceMenuItem, runAsAdminMenuItem, new ToolStripSeparator(), aboutMenuItem, exitMenuItem });
 
             // Apply localized UI strings
             ApplyLocalization();
@@ -623,6 +626,20 @@ namespace eGPUManager
         }
 
 
+
+        private void AboutMenuItem_Click(object? sender, EventArgs e)
+        {
+            string title = L("About eGPU Manager", "À propos de eGPU Manager", "Über eGPU Manager", "Informazioni su eGPU Manager", "Acerca de eGPU Manager");
+            string versionLabel = L("Version", "Version", "Version", "Versione", "Versión");
+            string description = L(
+                "Windows utility for safely managing eGPU devices.",
+                "Utilitaire Windows pour gérer les périphériques eGPU en toute sécurité.",
+                "Windows-Dienstprogramm zur sicheren Verwaltung von eGPU-Geräten.",
+                "Utilità Windows per gestire in sicurezza i dispositivi eGPU.",
+                "Utilidad de Windows para gestionar dispositivos eGPU de forma segura.");
+            string body = $"eGPU Manager{Environment.NewLine}{versionLabel}: {AppInfo.Version}{Environment.NewLine}{Environment.NewLine}{description}";
+            MessageBox.Show(this, body, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
 
         private void ExitMenuItem_Click(object? sender, EventArgs e)
         {
